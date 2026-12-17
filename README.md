@@ -29,7 +29,7 @@ cd <저장소 이름>
 make up
 ```
 
-이미지를 받느라 몇 분 걸립니다. 끝나면 접속 주소가 출력됩니다.
+이미지를 받느라 몇 분 걸립니다. 끝나면 접속 주소가 출력됩니다. 받은 이미지는 PC 의 Docker 에 남아서, 클러스터를 다시 만들 때는 다시 받지 않습니다.
 
 | 무엇 | 주소 |
 |---|---|
@@ -47,7 +47,8 @@ Argo CD 화면에 `web-hello-01` 이 `OutOfSync` 로 보이면 준비가 끝난 
 | `make up` | 전부 올립니다. 여러 번 실행해도 됩니다 |
 | `make status` | 지금 상태와 접속 주소를 보여 줍니다 |
 | `make down` | 전부 지웁니다 |
-| `make cluster` | 클러스터와 Calico 까지만 올립니다 |
+| `make cluster` | 클러스터와 Calico 까지만 올립니다. 이미지를 노드에 넣는 것까지 합니다 |
+| `make images` | 클러스터가 쓸 이미지를 PC 의 Docker 로 받아 노드에 넣습니다. `variables/` 의 이미지를 바꾼 뒤에도 씁니다 |
 | `make argocd` | Argo CD 를 설치하거나 버전을 바꿉니다 |
 | `make apps` | 이 저장소를 Argo CD 에 연결합니다. 비공개 저장소면 읽기 토큰도 넣습니다 |
 | `make context` | `~/.kube/config` 에 실습 클러스터의 context 를 더하고 그것으로 옮깁니다 |
@@ -107,7 +108,7 @@ docs/                     실습
 ## 자주 막히는 곳
 
 - **포트가 이미 쓰이고 있다**: `versions.env` 의 `ARGOCD_UI_PORT` 나 `NODEPORT_FIRST` · `NODEPORT_LAST` 를 바꾼 뒤 `make down && make up` 을 합니다. 포트는 클러스터를 만들 때 정해집니다.
-- **파드가 `ImagePullBackOff` 에서 멈춘다**: 이미지를 받지 못한 것입니다. 네트워크를 확인하고 `make up` 을 다시 실행합니다.
+- **파드가 `ImagePullBackOff` 에서 멈춘다**: 이미지를 받지 못한 것입니다. `make images` 로 PC 의 Docker 를 거쳐 노드에 넣고 기다립니다. 그래도 안 되면 네트워크를 확인하고 `make up` 을 다시 실행합니다.
 - **Argo CD 에 앱이 보이지 않는다**: `make status` 가 Argo CD 가 남긴 오류를 보여 줍니다. 비공개 저장소라면 `gh auth status` 로 이 저장소를 읽을 수 있는 계정에 로그인했는지 봅니다([비공개 저장소일 때](#비공개-저장소일-때)). 새로 만든 파일은 이름에 `-` 가 있어야 하고, 반영까지 3분쯤 걸립니다.
 - **PC 나 Docker 를 다시 켠 뒤 화면이 열리지 않는다**: 클러스터는 지워지지 않고 스스로 다시 올라옵니다. 1 ~ 2분 기다린 뒤 `make status` 로 확인합니다. 그동안 파드가 `Unknown` 으로 보일 수 있습니다.
 - **처음부터 다시 하고 싶다**: `make down && make up`.

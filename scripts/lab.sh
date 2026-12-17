@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # 로컬 실습 환경을 올리고 내리는 스크립트. Makefile 이 부른다.
-#   lab.sh tools | cluster | argocd | apps | up | status | env | context | down
+#   lab.sh tools | cluster | images | argocd | apps | up | status | env | context | down
 #
 # 저장소 폴더 밖은 건드리지 않는다: 도구는 .bin/, kubeconfig 는 .kube/config 에 둔다.
-# 예외는 make context 하나다. 부를 때만 기본 kubeconfig(~/.kube/config)에 실습 클러스터 항목을 더한다.
+# 예외는 둘이다. make context 는 부를 때만 기본 kubeconfig(~/.kube/config)에 실습 클러스터 항목을 더하고,
+# 클러스터가 쓸 이미지는 PC 의 Docker 에 받아 둔다(make images). 클러스터를 다시 만들 때 다시 받지 않으려는 것이다.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,6 +19,10 @@ while IFS='=' read -r key value; do
 done < "$ROOT/versions.env"
 
 ARGOCD_NODEPORT=30100 # 실습용 범위(NODEPORT_FIRST~LAST) 밖의 고정 번호
+
+CALICO_URL="https://raw.githubusercontent.com/projectcalico/calico/${CALICO_VERSION}/manifests/calico.yaml"
+METALLB_URL="https://raw.githubusercontent.com/metallb/metallb/${METALLB_VERSION}/config/manifests/metallb-native.yaml"
+ARGOCD_URL="https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
 ARGOCD_USER=argocd    # Argo CD 화면의 로그인 계정. 기본 계정 admin 은 끈다 (cmd_argocd)
 
 log() { printf '\n==> %s\n' "$*"; }
@@ -125,18 +130,68 @@ EOF
       --config "$ROOT/.work/kind.yaml" --image "$KIND_NODE_IMAGE"
   fi
 
+  cmd_images
+
   log "Calico ${CALICO_VERSION}"
-  k apply -f "https://raw.githubusercontent.com/projectcalico/calico/${CALICO_VERSION}/manifests/calico.yaml" >/dev/null
+  k apply -f "$CALICO_URL" >/dev/null
   wait_rollout kube-system ds/calico-node deploy/calico-kube-controllers
   k wait --for=condition=Ready nodes --all --timeout=180s >/dev/null || die "노드가 Ready 가 되지 않았다"
   k get nodes
+}
+
+# --- 이미지 -------------------------------------------------------------------
+
+# 클러스터가 쓸 이미지: 설치 매니페스트 셋과 variables/ 의 값 파일에 적힌 것 전부
+lab_images() {
+  {
+    curl -fsSL "$CALICO_URL" "$METALLB_URL" "$ARGOCD_URL"
+    cat "$ROOT"/variables/*/*.yaml
+  } | sed -nE "s/^[[:space:]]*image:[[:space:]]*[\"']?([^\"'[:space:]]+).*/\1/p" | sort -u
+}
+
+# 노드에 없는 이미지를 PC 의 Docker 로 받아 노드에 넣는다. 노드가 레지스트리에서 직접 받지 않으므로
+# 클러스터를 다시 만들어도 인터넷에서 다시 받지 않고, 노드에서 레지스트리에 닿지 못하는 네트워크에서도 설치가 이어진다.
+# 넣지 못하면 멈추지 않고 노드가 직접 받게 둔다.
+cmd_images() {
+  ensure_tools
+  cluster_exists || die "클러스터가 없다. make cluster 를 먼저 실행한다"
+  local platform img node nodes missing=()
+  platform="$(docker version -f '{{.Server.Os}}/{{.Server.Arch}}')"
+  nodes="$("$KIND" get nodes --name "$CLUSTER_NAME")"
+  for img in $(lab_images); do
+    for node in $nodes; do
+      docker exec "$node" crictl inspecti -q "$img" >/dev/null 2>&1 || { missing+=("$img"); break; }
+    done
+  done
+  if [ "${#missing[@]}" -eq 0 ]; then
+    log "이미지: 필요한 이미지가 노드에 모두 있다"
+    return 0
+  fi
+
+  log "이미지 ${#missing[@]}개를 PC 의 Docker 로 받아 노드에 넣기"
+  for img in "${missing[@]}"; do
+    docker image inspect "$img" >/dev/null 2>&1 && continue
+    echo "  받는 중: $img"
+    docker pull -q --platform "$platform" "$img" >/dev/null ||
+      { echo "PC 에서 받지 못했다: $img. 노드가 직접 받게 둔다"; return 0; }
+  done
+  # 노드와 같은 아키텍처 하나만 내보낸다. 여러 아키텍처용 이미지를 그대로 넣으면
+  # Docker 가 containerd 이미지 저장소를 쓸 때 노드가 받지 못한다 (kind load docker-image 도 같은 이유로 실패한다)
+  mkdir -p "$ROOT/.work"
+  if docker save --platform "$platform" -o "$ROOT/.work/images.tar" "${missing[@]}" &&
+    "$KIND" load image-archive "$ROOT/.work/images.tar" --name "$CLUSTER_NAME" >/dev/null; then
+    echo "노드에 넣었다. 클러스터를 다시 만들 때는 PC 의 Docker 에 남은 이미지를 다시 쓴다"
+  else
+    echo "노드에 넣지 못했다. 노드가 직접 받게 둔다"
+  fi
+  rm -f "$ROOT/.work/images.tar"
 }
 
 # --- MetalLB · Argo CD --------------------------------------------------------
 
 cmd_metallb() {
   log "MetalLB ${METALLB_VERSION}"
-  k apply -f "https://raw.githubusercontent.com/metallb/metallb/${METALLB_VERSION}/config/manifests/metallb-native.yaml" >/dev/null
+  k apply -f "$METALLB_URL" >/dev/null
   wait_rollout metallb-system deploy/controller ds/speaker
 
   # LoadBalancer 에 나눠 줄 주소는 kind 가 쓰는 docker 네트워크 안에서 잡는다.
@@ -171,8 +226,10 @@ cmd_argocd() {
   ensure_tools
   log "Argo CD ${ARGOCD_VERSION}"
   k get namespace argocd >/dev/null 2>&1 || k create namespace argocd >/dev/null
-  k apply -n argocd --server-side --force-conflicts \
-    -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml" >/dev/null
+  # 원본은 Argo CD 컨테이너마다 imagePullPolicy: Always 라서 파드가 뜰 때마다 레지스트리에 새 이미지를 묻는다.
+  # 버전을 고정해 쓰므로 노드에 있는 이미지를 그대로 쓰게 IfNotPresent 로 바꿔 넣는다.
+  curl -fsSL "$ARGOCD_URL" | sed 's/imagePullPolicy: Always/imagePullPolicy: IfNotPresent/' |
+    k apply -n argocd --server-side --force-conflicts -f - >/dev/null
 
   # 화면을 HTTP 로, 고정 NodePort 로 연다. PC 에서는 127.0.0.1:${ARGOCD_UI_PORT} 로 이어진다.
   k -n argocd patch configmap argocd-cmd-params-cm --type merge -p '{"data":{"server.insecure":"true"}}' >/dev/null
@@ -345,6 +402,7 @@ cmd_down() {
 case "${1:-}" in
   tools) ensure_tools; echo "kind: $KIND"; echo "kubectl: $KUBECTL" ;;
   cluster) cmd_cluster ;;
+  images) cmd_images ;;
   argocd) cmd_argocd ;;
   apps) cmd_apps ;;
   up) cmd_cluster; cmd_metallb; cmd_argocd; cmd_apps; cmd_status ;;
@@ -352,5 +410,5 @@ case "${1:-}" in
   env) cmd_env ;;
   context) cmd_context ;;
   down) cmd_down ;;
-  *) die "사용법: lab.sh tools|cluster|argocd|apps|up|status|env|context|down" ;;
+  *) die "사용법: lab.sh tools|cluster|images|argocd|apps|up|status|env|context|down" ;;
 esac

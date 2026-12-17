@@ -1,10 +1,13 @@
-.PHONY: up cluster argocd apps status env context down tools
+.PHONY: up cluster images argocd apps status env context down tools
 
 up: ## 한 번에 전부 올린다 (클러스터 → Calico → MetalLB → Argo CD → 앱 연결)
 	@scripts/lab.sh up
 
-cluster: ## 클러스터와 Calico 까지만 올린다
+cluster: ## 클러스터와 Calico 까지만 올린다 (이미지를 노드에 넣는 것 포함)
 	@scripts/lab.sh cluster
+
+images: ## 클러스터가 쓸 이미지를 PC 의 Docker 로 받아 노드에 넣는다 (variables/ 의 이미지를 바꾼 뒤 등)
+	@scripts/lab.sh images
 
 argocd: ## Argo CD 를 설치하거나 버전을 바꾼다 (ARGOCD_VERSION=v3.6.3 make argocd)
 	@scripts/lab.sh argocd
