@@ -1,0 +1,105 @@
+{{- if eq .Values.client "geth" }}
+{{- $name := .Release.Name }}
+{{- /* 템플릿이 정하는 인자(데이터 위치 · RPC 열기) 뒤에 체인 공통 인자와 노드 인자를 붙인다 */ -}}
+{{- $args := list (printf "--datadir=%s" .Values.storage.mount_path) "--http" "--http.addr=0.0.0.0" (printf "--http.port=%v" .Values.port.rpc) "--http.vhosts=*" }}
+{{- $args = concat $args .Values.cli_config .Values.extra_cli_config }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    app: {{ $name }}
+data:
+  start.sh: |
+    #!/bin/sh
+    # 실행 인자는 values 의 cli_config(체인 공통) 와 extra_cli_config(이 노드만) 에서 온다
+    exec geth \
+    {{- range $args }}
+      {{ . | squote }} \
+    {{- end }}
+      "$@"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}
+  labels:
+    app: {{ $name }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.storage.size }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    app: {{ $name }}
+    server_type: {{ .Values.server_type | quote }}
+    client: {{ .Values.client | quote }}
+    sync_type: {{ .Values.sync_type | quote }}
+    node_number: {{ .Values.node_number | quote }}
+spec:
+  replicas: 1
+  # 디스크 하나를 두 파드가 동시에 잡지 못하므로, 새 파드를 띄우기 전에 옛 파드를 먼저 내린다
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}
+      annotations:
+        # ConfigMap 만 바뀌면 파드는 그대로다. 실행 인자가 바뀌면 이 값이 바뀌어 파드를 새로 띄운다
+        checksum/args: {{ $args | toJson | sha256sum }}
+    spec:
+      terminationGracePeriodSeconds: {{ .Values.termination_grace_period }}
+      containers:
+        - name: geth
+          image: {{ required "image 값이 필요하다" .Values.image | quote }}
+          command: ["/bin/sh", "/scripts/start.sh"]
+          ports:
+            - name: rpc
+              containerPort: {{ .Values.port.rpc }}
+          resources:
+            requests:
+              cpu: {{ .Values.cpu | quote }}
+              memory: {{ .Values.memory | quote }}
+            limits:
+              memory: {{ .Values.memory_limit | quote }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ .Values.storage.mount_path }}
+            - name: scripts
+              mountPath: /scripts
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ $name }}
+        - name: scripts
+          configMap:
+            name: {{ $name }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    app: {{ $name }}
+spec:
+  type: {{ .Values.service_type }}
+  selector:
+    app: {{ $name }}
+  ports:
+    - name: rpc
+      port: {{ .Values.port.rpc }}
+      targetPort: rpc
+      {{- if and (eq .Values.service_type "NodePort") .Values.node_port }}
+      nodePort: {{ .Values.node_port }}
+      {{- end }}
+{{- end }}

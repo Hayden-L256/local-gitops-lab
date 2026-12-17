@@ -1,0 +1,5 @@
+apiVersion: v2
+name: chain-applicationset
+description: 체인 목록을 읽어 체인마다 ApplicationSet 을 하나씩 만드는 차트
+type: application
+version: 0.1.0

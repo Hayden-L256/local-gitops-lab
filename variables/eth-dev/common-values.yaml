@@ -1,0 +1,14 @@
+# eth-dev 의 노드가 함께 쓰는 값이다.
+# 노드 파일(int-geth-full-01.yaml 등)에 같은 키가 있으면 노드 파일의 값이 이긴다.
+
+image: ethereum/client-go:v1.17.11
+
+# 체인에만 있는 실행 인자다. 데이터 위치와 RPC 포트는 템플릿이 정한다
+cli_config:
+  - --dev
+  - --dev.period=5   # 트랜잭션이 없어도 5초마다 블록을 만든다
+
+memory: 256Mi
+memory_limit: 512Mi
+
+service_type: NodePort

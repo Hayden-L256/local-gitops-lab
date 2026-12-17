@@ -1,0 +1,29 @@
+# 이 차트가 받는 값 전부다. 실제 값은 variables/<체인>-<네트워크>/ 의 파일에서 준다.
+
+# 노드 파일 이름(<노드 유형>-<클라이언트>-<싱크 형상>-<번호>.yaml)에서 온다.
+# ApplicationSet 이 helm 파라미터로 넘기므로 values 파일에는 적지 않는다.
+server_type: ""   # 예: int
+client: ""        # 예: geth. 어느 템플릿 파일을 쓸지 고른다
+sync_type: ""     # 예: full
+node_number: ""   # 예: 01
+
+image: ""               # 노드 이미지 (필수)
+port:
+  rpc: 8545
+cli_config: []          # 체인이 함께 쓰는 실행 인자 → common-values.yaml
+extra_cli_config: []    # 이 노드에만 더하는 실행 인자 → 노드 파일
+
+storage:
+  size: 1Gi
+  mount_path: /mnt/data
+
+# 자원. request 는 자리를 잡는 양, limit 은 넘을 수 없는 상한이다
+cpu: 100m
+memory: 256Mi
+memory_limit: 512Mi
+
+# 종료 신호를 보낸 뒤 강제로 끄기까지 기다리는 시간(초). 노드가 데이터를 정리하고 내려갈 시간이다
+termination_grace_period: 60
+
+service_type: ClusterIP   # ClusterIP | NodePort
+node_port: ""             # NodePort 일 때 줄 번호 (30080 ~ 30089 는 PC 에서 바로 열린다)

@@ -1,0 +1,4 @@
+# 이 파일 하나가 Argo CD 앱 하나(eth-dev-int-geth-full-01)다.
+# 파일 이름의 네 칸(int · geth · full · 01)은 ApplicationSet 이 꺼내 차트에 넘긴다.
+
+node_port: 30081   # PC 에서 http://127.0.0.1:30081 로 RPC 에 들어간다

@@ -15,6 +15,9 @@ spec:
         revision: HEAD
         files:
           - path: "variables/*/*-*.yaml"
+          # 체인 폴더(variables/<체인>-<네트워크>/)는 체인마다 있는 ApplicationSet 이 읽는다 (bootstrap/chains.yaml)
+          - path: "variables/*-*/*"
+            exclude: true
   template:
     metadata:
       # 앱 이름 = <묶음>-<파일 이름>. 예: variables/web/hello-01.yaml → web-hello-01

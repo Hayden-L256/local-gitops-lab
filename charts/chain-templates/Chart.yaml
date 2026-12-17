@@ -1,0 +1,5 @@
+apiVersion: v2
+name: chain-templates
+description: 노드 하나를 띄우는 차트. 클라이언트마다 템플릿 파일 하나 (Deployment · Service · PVC · ConfigMap)
+type: application
+version: 0.1.0

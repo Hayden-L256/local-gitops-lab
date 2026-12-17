@@ -282,8 +282,12 @@ cmd_apps() {
       fi
       ;;
   esac
-  sed "s|__REPO_URL__|${url}|g" "$ROOT/bootstrap/applicationset.yaml" | k apply -f - >/dev/null
+  local f
+  for f in "$ROOT"/bootstrap/*.yaml; do
+    sed "s|__REPO_URL__|${url}|g" "$f" | k apply -f - >/dev/null
+  done
   echo "variables/<앱 묶음>/*-*.yaml 파일 하나가 Argo CD 앱 하나가 된다. sync 는 화면에서 직접 누른다"
+  echo "체인 노드는 앱 chains 를 sync 하면 variables/<체인>-<네트워크>/ 의 노드 파일마다 앱이 생긴다"
 }
 
 # --- 그 밖 --------------------------------------------------------------------

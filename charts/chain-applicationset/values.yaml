@@ -1,0 +1,8 @@
+# 띄울 체인 목록이다. 하나마다 ApplicationSet 이 하나 생긴다.
+# 이름은 variables/ 아래 폴더 이름(<체인>-<네트워크>)이고, 노드가 뜨는 네임스페이스도 같은 이름이다.
+chains:
+  - eth-dev
+
+# 저장소 주소는 bootstrap/chains.yaml 이 넣어 준다 (make apps 가 이 저장소의 주소로 바꿔 넣는다)
+repo_url: ""
+revision: HEAD

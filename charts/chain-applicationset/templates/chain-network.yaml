@@ -1,0 +1,65 @@
+{{- /*
+체인 하나(<체인>-<네트워크>)마다 ApplicationSet 하나를 그린다.
+ApplicationSet 은 variables/<체인>-<네트워크>/ 아래 노드 파일(<노드 유형>-<클라이언트>-<싱크 형상>-<번호>.yaml)
+하나마다 Argo CD 앱 하나를 만든다. common-values.yaml 은 '-' 가 하나뿐이라 노드 파일로 잡히지 않는다.
+
+백틱 안의 {{ }} 는 Helm 이 채우지 않고 글자 그대로 남긴다. 그 부분은 Argo CD 가 찾은 파일마다 채운다.
+*/ -}}
+{{- $repo := required "repo_url 값이 필요하다" .Values.repo_url }}
+{{- range .Values.chains }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: {{ . }}
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: {{ $repo }}
+        revision: {{ $.Values.revision }}
+        files:
+          - path: "variables/{{ . }}/*-*-*-*.yaml"
+  # 노드 파일을 지워도 떠 있던 파드 · PVC 는 지우지 않는다. 앱만 사라진다
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  template:
+    metadata:
+      # 앱 이름 = <체인>-<네트워크>-<파일 이름>. 예: eth-dev-int-geth-full-01
+      name: '{{ . }}-{{`{{ trimSuffix ".yaml" .path.filename }}`}}'
+    spec:
+      project: default
+      source:
+        repoURL: {{ $repo }}
+        targetRevision: {{ $.Values.revision }}
+        path: charts/chain-templates
+        helm:
+          releaseName: '{{`{{ trimSuffix ".yaml" .path.filename }}`}}'
+          # 뒤에 적힌 파일이 앞의 값을 덮어쓴다: 차트 기본값 → 체인 공통값 → 노드 파일
+          valueFiles:
+            - /variables/{{ . }}/common-values.yaml
+            - '/variables/{{ . }}/{{`{{ .path.filename }}`}}'
+          # 파일 이름의 네 칸을 꺼내 차트에 넘긴다. 01 이 숫자 1 로 바뀌지 않게 글자로 넘긴다
+          parameters:
+            - name: server_type
+              value: '{{`{{ index (splitList "-" .path.filename) 0 }}`}}'
+              forceString: true
+            - name: client
+              value: '{{`{{ index (splitList "-" .path.filename) 1 }}`}}'
+              forceString: true
+            - name: sync_type
+              value: '{{`{{ index (splitList "-" .path.filename) 2 }}`}}'
+              forceString: true
+            - name: node_number
+              value: '{{`{{ trimSuffix ".yaml" (index (splitList "-" .path.filename) 3) }}`}}'
+              forceString: true
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: {{ . }}
+      # automated 를 넣지 않았다. Argo CD 화면에서 차이를 확인한 뒤 직접 sync 한다
+      syncPolicy:
+        syncOptions:
+          - CreateNamespace=true
+{{- end }}

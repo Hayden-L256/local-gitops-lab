@@ -1,0 +1,22 @@
+# 체인 목록 차트(charts/chain-applicationset)를 클러스터에 넣는 Argo CD 앱이다.
+# 이 앱을 sync 하면 체인마다 ApplicationSet 이 생기고, 그 ApplicationSet 이 노드 파일마다 앱을 만든다.
+# __REPO_URL__ 은 `make apps` 가 이 저장소의 주소로 바꿔 넣는다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: chains
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: __REPO_URL__
+    targetRevision: HEAD
+    path: charts/chain-applicationset
+    helm:
+      parameters:
+        - name: repo_url
+          value: __REPO_URL__
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  # automated 를 넣지 않았다. Argo CD 화면에서 차이를 확인한 뒤 직접 sync 한다
